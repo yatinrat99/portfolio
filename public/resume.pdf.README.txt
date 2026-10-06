@@ -1,0 +1,1 @@
+Put your resume at public/resume.pdf (exact file name) so the "Download Resume" button works.
