@@ -12,14 +12,18 @@ export const prefersReducedMotion = () =>
 export function scrollToSection(id) {
   const target = document.getElementById(id);
   if (!target) return;
+  const navHeight = document.querySelector(".navbar")?.getBoundingClientRect().height ?? 0;
   if (prefersReducedMotion()) {
-    target.scrollIntoView();
+    window.scrollTo({
+      top: Math.max(0, window.scrollY + target.getBoundingClientRect().top - navHeight),
+      behavior: "instant",
+    });
     return;
   }
   gsap.to(window, {
     duration: 1,
     ease: "power3.inOut",
-    scrollTo: { y: target, autoKill: true },
+    scrollTo: { y: target, offsetY: navHeight, autoKill: true },
   });
 }
 

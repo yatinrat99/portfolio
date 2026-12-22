@@ -24,7 +24,9 @@ export default function Navbar() {
   const closeBtnRef = useRef(null);
   const openBtnRef = useRef(null);
   const tlRef = useRef(null);
-  const firstRender = useRef(true);
+  const hasOpened = useRef(false);
+  const pendingNavigation = useRef(null);
+  const previousBodyOverflow = useRef(null);
 
   // Build the (paused) GSAP timeline once
   useLayoutEffect(() => {
@@ -39,9 +41,16 @@ export default function Navbar() {
           { clipPath: "circle(150% at calc(100% - 3rem) 2.5rem)", duration: 0.8, ease: "power3.inOut" },
           0
         )
-        .from(
+        .fromTo(
           ".menu-link-inner",
-          { yPercent: 110, duration: 0.7, ease: "power4.out", stagger: 0.06 },
+          { yPercent: 110 },
+          {
+            yPercent: 0,
+            duration: 0.7,
+            ease: "power4.out",
+            stagger: 0.06,
+            immediateRender: false,
+          },
           0.25
         )
         .from(".menu-foot", { autoAlpha: 0, y: 16, duration: 0.5, ease: "power2.out" }, 0.6);
@@ -53,21 +62,36 @@ export default function Navbar() {
 
   // Play / reverse when `open` changes
   useEffect(() => {
-    if (firstRender.current) {
-      firstRender.current = false;
-      return undefined;
-    }
+    if (overlayRef.current) overlayRef.current.inert = !open;
     const tl = tlRef.current;
     if (!tl) return undefined;
 
     if (open) {
+      hasOpened.current = true;
+      pendingNavigation.current = null;
+      tl.eventCallback("onReverseComplete", null);
       tl.play();
+      if (previousBodyOverflow.current === null) {
+        previousBodyOverflow.current = document.body.style.overflow;
+      }
       document.body.style.overflow = "hidden";
       const id = window.setTimeout(() => closeBtnRef.current?.focus(), 80);
       return () => window.clearTimeout(id);
     }
+
+    if (!hasOpened.current) return undefined;
+
+    tl.eventCallback("onReverseComplete", () => {
+      if (previousBodyOverflow.current !== null) {
+        document.body.style.overflow = previousBodyOverflow.current;
+        previousBodyOverflow.current = null;
+      }
+      const targetId = pendingNavigation.current;
+      pendingNavigation.current = null;
+      openBtnRef.current?.focus();
+      if (targetId) scrollToSection(targetId);
+    });
     tl.reverse();
-    document.body.style.overflow = "";
     return undefined;
   }, [open]);
 
@@ -77,7 +101,6 @@ export default function Navbar() {
     const onKey = (e) => {
       if (e.key === "Escape") {
         setOpen(false);
-        openBtnRef.current?.focus();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -85,7 +108,15 @@ export default function Navbar() {
   }, [open]);
 
   // Always release the scroll lock on unmount
-  useEffect(() => () => { document.body.style.overflow = ""; }, []);
+  useEffect(
+    () => () => {
+      if (previousBodyOverflow.current !== null) {
+        document.body.style.overflow = previousBodyOverflow.current;
+        previousBodyOverflow.current = null;
+      }
+    },
+    [],
+  );
 
   // Background on scroll
   useEffect(() => {
@@ -96,9 +127,14 @@ export default function Navbar() {
   }, []);
 
   const goTo = useCallback((id) => {
+    if (!open) {
+      scrollToSection(id);
+      return;
+    }
+
+    pendingNavigation.current = id;
     setOpen(false);
-    window.setTimeout(() => scrollToSection(id), 450);
-  }, []);
+  }, [open]);
 
   const handleLink = (e, id) => {
     e.preventDefault();
@@ -154,10 +190,7 @@ export default function Navbar() {
               className="icon-btn"
               aria-label={t.nav.closeMenu}
               tabIndex={open ? 0 : -1}
-              onClick={() => {
-                setOpen(false);
-                openBtnRef.current?.focus();
-              }}
+              onClick={() => setOpen(false)}
             >
               <FiX aria-hidden="true" size={24} />
             </button>
